@@ -30,6 +30,37 @@ local MOTEL = { -5300.0, 3450.0, 66.0 } -- next to the Starlet Motel
 local function none() end
 local function motel() G.inveh = false G.pos = MOTEL end
 
+-- one night in the car and one failed night in the motel, all texts in the given language
+local function speaks(lang)
+    local de = lang == "de"
+    at(22, 0) step(4) eq(G.prompt, de and "Im Auto schlafen" or "Sleep in car")
+    local g = open() eq(g[1], de and "Schlafen bis Morgen (07:00)" or "Sleep until Morning (07:00)") eq(g[2], de and "Wecker auf Mittag" or "Set alarm to Noon")
+    eq(g[3], de and "Wecker auf Nacht" or "Set alarm to Night") eq(g[4], de and "Zurück" or "Back")
+    key(1) step(20) assert(string.find(G.notices[1], de and "^Ausgeschlafen: [89] Std%. %d%d Min%. geschlafen%. Müdigkeit ist weg%.$" or "^Well rested: Slept [89] h %d%d min%. You are no longer tired%.$"), G.notices[1])
+    eq(G.pin, de and "Velvet Palm Motel: Schlafen $120" or "Velvet Palm Motel: sleep $120")
+    motel() G.cash = 10 at(20, 0) step(6) eq(G.prompt, de and "Im Motel schlafen ($120)" or "Sleep in motel ($120)")
+    press(1) step(3) assert(string.find(G.notices[2], de and "Dein Konto reicht nicht" or "enough in the bank"), G.notices[2])
+    G.cash, G.serr = 1000, "write" step(6) press(1) step(20) eq(G.cash, 1000)
+    eq(G.notices[3], de and "Schlecht geschlafen: Die Müdigkeit ist geblieben. Das Zimmer wurde erstattet." or "Slept badly: You are still tired. The room was refunded.")
+    for i, r in ipairs({ "hold", "heap", "notfound" }) do
+        G.qerr = nil step(20) open() G.qerr = r key(1) step(3)
+        eq(G.notices[3 + i], de and "Schlafen nicht möglich: " .. ({ "Das Spiel hat Müdigkeit gerade angehalten (z. B. Mission).", "Das Spiel lädt noch.", "Der Schlaf-Datensatz ist gerade nicht lesbar." })[i]
+            or "Can't sleep: " .. ({ "The game has paused tiredness right now (e.g. a mission).", "The game is still loading.", "The sleep record can't be read right now." })[i])
+    end
+end
+if FORCED == "auto" then
+    for _, c in ipairs({ { "en", "en" }, { "de", "de" }, { "ru", "en" } }) do
+        test("Language: game " .. c[1] .. " -> " .. c[2], function() G.lang = c[1] end, function() speaks(c[2]) assert(string.find(table.concat(logs, "|"), "game language 0x%x+ %-> " .. c[2])) end)
+    end
+    test("Language: game does not tell -> en", function() G.lang = nil end, function() speaks("en") end)
+else
+    local want = FORCED == "fr" and "de" or FORCED -- fr is not in the table: falls back to the game language
+    test("Language: CFG.LANG " .. FORCED .. " -> " .. want, function() G.lang = FORCED == "de" and "en" or "de" end, function() speaks(want) end)
+    print(string.format("%d tests, %d failures", count, failed))
+    if failed > 0 then error("tests failed") end
+    return
+end
+
 test("Car: prompt, sleep until morning, tiredness gone", function() at(22, 0) end, function()
     step(1) eq(G.prompt, nil, "too early:") step(3) eq(G.prompt, "Sleep in car")
     local g = press(1) eq(g[1], "Sleep until Morning (07:00)") eq(g[2], "Set alarm to Noon") eq(g[3], "Set alarm to Night") eq(g[4], "Back")

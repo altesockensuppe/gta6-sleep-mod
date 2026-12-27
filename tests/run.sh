@@ -3,8 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 mkdir -p build
-cat tests/mock_head.luau scripts/sleep_mod.luau tests/mock_tail.luau > build/test_script.luau
-"${LUAU:-luau}" build/test_script.luau
+for lang in auto en de fr; do      # all tests with CFG.LANG = "auto", the language test with the fixed ones
+    { echo "local FORCED = \"$lang\""; cat tests/mock_head.luau
+      sed "s/^\( *LANG *= \)\"auto\"/\1\"$lang\"/" scripts/sleep_mod.luau; cat tests/mock_tail.luau; } > "build/test_script_$lang.luau"
+    grep -q "^ *LANG *= \"$lang\"" "build/test_script_$lang.luau"
+    "${LUAU:-luau}" "build/test_script_$lang.luau"
+done
 if [[ -n ${HEAP:-} ]]; then
     clang -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined tests/test_sleeprec.c plugin/sleeprec.c -o build/test_sleeprec
     clang -std=c11 -O1 -g -Wall -Wextra -Wno-incompatible-library-redeclaration -Wno-ignored-attributes -fdeclspec -fno-builtin \

@@ -1,4 +1,4 @@
--- sleep_mod.luau  (Sleep Mod 1.2.0)  --  GTA VI 1.0.2.1 story mode, VISE >= 1.1.0
+-- sleep_mod.luau  (Sleep Mod 1.3.0)  --  GTA VI 1.0.2.1 story mode, VISE >= 1.1.0
 --
 -- Sleep in a parked car or in a motel. Afterwards the "Tired" status is gone.
 --   Car:   stop as the driver, wait a moment -> prompt "Sleep in car" (only after CAR_MIN_AWAKE_H awake)
@@ -9,15 +9,61 @@
 -- Without the plugin the script does nothing.
 
 local CFG = {
+    LANG              = "auto", -- "auto" = language of the game, or fixed: "en", "de"
     CAR_MIN_AWAKE_H   = 16,    -- only offer the car after this many hours awake (you get tired at 48 h)
     CAR_STILL_S       = 2.0,   -- how long the car has to stand still
     MOTEL_PRICE       = 120,   -- dollars from the bank account
     MOTEL_RADIUS      = 40.0,  -- metres around the motel position (horizontal)
     MOTEL_HEIGHT      = 20.0,  -- metres of height difference
     MOTEL_PINS        = true,  -- mark motels on the map
-    -- wake-up times as with the game's beds: name, hour, minute (four entries, in clock order)
-    WAKE              = { { "Morning", 7, 0 }, { "Noon", 12, 30 }, { "Evening", 18, 0 }, { "Night", 0, 1 } },
+    -- wake-up times as with the game's beds: hour, minute (morning, noon, evening, night)
+    WAKE              = { { 7, 0 }, { 12, 30 }, { 18, 0 }, { 0, 1 } },
     MENU_TIMEOUT_S    = 20,    -- after the last button press
+}
+
+-- Everything the player sees. To add a language: copy a block, translate it, keep the % placeholders.
+-- The key is the two-letter language code. Log lines stay English.
+local TEXT = {
+    en = {
+        wake = { "Morning", "Noon", "Evening", "Night" },
+        car_prompt = "Sleep in car",
+        motel_prompt = "Sleep in motel ($%d)",
+        sleep_until = "Sleep until %s (%02d:%02d)",
+        set_alarm = "Set alarm to %s",
+        back = "Back",
+        cant_sleep = "Can't sleep",
+        err_hold = "The game has paused tiredness right now (e.g. a mission).",
+        err_heap = "The game is still loading.",
+        err_other = "The sleep record can't be read right now.",
+        no_money = "A room costs $%d. You don't have enough in the bank.",
+        pay_failed = "The payment did not go through.",
+        failed_title = "Slept badly",
+        failed = "You are still tired.",
+        refunded = "The room was refunded.",
+        rested_title = "Well rested",
+        rested = "Slept %d h %02d min. You are no longer tired.",
+        pin = "%s: sleep $%d",
+    },
+    de = {
+        wake = { "Morgen", "Mittag", "Abend", "Nacht" },
+        car_prompt = "Im Auto schlafen",
+        motel_prompt = "Im Motel schlafen ($%d)",
+        sleep_until = "Schlafen bis %s (%02d:%02d)",
+        set_alarm = "Wecker auf %s",
+        back = "Zurück",
+        cant_sleep = "Schlafen nicht möglich",
+        err_hold = "Das Spiel hat Müdigkeit gerade angehalten (z. B. Mission).",
+        err_heap = "Das Spiel lädt noch.",
+        err_other = "Der Schlaf-Datensatz ist gerade nicht lesbar.",
+        no_money = "Ein Zimmer kostet $%d. Dein Konto reicht nicht.",
+        pay_failed = "Die Zahlung ging nicht durch.",
+        failed_title = "Schlecht geschlafen",
+        failed = "Die Müdigkeit ist geblieben.",
+        refunded = "Das Zimmer wurde erstattet.",
+        rested_title = "Ausgeschlafen",
+        rested = "%d Std. %02d Min. geschlafen. Müdigkeit ist weg.",
+        pin = "%s: Schlafen $%d",
+    },
 }
 
 -- Interior positions from the game data (source: ViceHook interiorlabels.h, MIT).
@@ -52,6 +98,7 @@ local faded, fadeLimit = false, 0.0
 local cooldown = 0.0
 local pins = { ids = {}, texts = {}, style = nil, nextTry = 0.0 }
 local logged = {}
+local L = TEXT.en -- active language, see updateLang
 
 local function log(text) vise.log("sleep_mod: " .. text) end
 local function once(key, text)
@@ -67,6 +114,23 @@ local function call(name, sig, ...)
         return nil, tostring(r[2])
     end
     return table.unpack(r, 2, r.n)
+end
+
+-- The game reports its language as the joaat hash of the language code. Unknown ones get English.
+local function updateLang()
+    if CFG.LANG ~= "auto" then
+        if TEXT[CFG.LANG] then
+            L = TEXT[CFG.LANG]
+            return
+        end
+        once("lang", "CFG.LANG " .. tostring(CFG.LANG) .. " is unknown, using the language of the game")
+    end
+    local game, code = call("LOCALIZATION::GET_CURRENT_LANGUAGE", "->u32"), "en"
+    for c in pairs(TEXT) do
+        if game == vise.joaat(c) then code = c end
+    end
+    L = TEXT[code]
+    once("game language " .. tostring(game), string.format("game language %s -> %s", type(game) == "number" and string.format("0x%08X", game) or "unknown", code))
 end
 
 -- vise.gameui.*: value, or nil and the reason
@@ -219,7 +283,7 @@ end
 -- Minutes until the alarm and its time of day. Same rule as the game (shared f_4F59DA): if the
 -- alarm falls into the current hour, you sleep until the next full hour.
 local function wakeFor(index, h, m)
-    local wh, wm = CFG.WAKE[index][2], CFG.WAKE[index][3]
+    local wh, wm = CFG.WAKE[index][1], CFG.WAKE[index][2]
     if wh == h then wh, wm = (h + 1) % 24, 0 end
     return (wh * 60 + wm - (h * 60 + m)) % 1440, wh, wm
 end
@@ -273,10 +337,10 @@ local function choose(where)
         local _, wh, wm = wakeFor(index, h, m)
         local later, earlier = index % count + 1, (index - 2) % count + 1
         local pick = pollRows(where, {
-            string.format("Sleep until %s (%02d:%02d)", CFG.WAKE[index][1], wh, wm),
-            "Set alarm to " .. CFG.WAKE[later][1],
-            "Set alarm to " .. CFG.WAKE[earlier][1],
-            "Back",
+            string.format(L.sleep_until, L.wake[index], wh, wm),
+            string.format(L.set_alarm, L.wake[later]),
+            string.format(L.set_alarm, L.wake[earlier]),
+            L.back,
         })
         if pick == 1 then
             h, m = gameTime() -- the clock kept running while the menu was open
@@ -311,11 +375,6 @@ local function bank(delta)
     return type(balance) == "number" and balance >= 0 and balance or nil
 end
 
-local ERRORS = {
-    hold = "The game has paused tiredness right now (e.g. a mission).",
-    heap = "The game is still loading.",
-}
-
 local function sleep(where, minutes)
     local char = character()
     if char == nil then return end
@@ -323,18 +382,18 @@ local function sleep(where, minutes)
     local before, err = ask("q", char, 10)
     if before == nil then
         log("did not sleep, plugin reports: " .. tostring(err))
-        notice("Can't sleep", ERRORS[err] or "The sleep record can't be read right now.")
+        notice(L.cant_sleep, err == "hold" and L.err_hold or err == "heap" and L.err_heap or L.err_other)
         return
     end
     local paid = false
     if where.kind == "motel" then
         local balance = bank(0)
         if balance == nil or balance < CFG.MOTEL_PRICE then
-            notice(where.motel.name, string.format("A room costs $%d. You don't have enough in the bank.", CFG.MOTEL_PRICE))
+            notice(where.motel.name, string.format(L.no_money, CFG.MOTEL_PRICE))
             return
         end
         if bank(-CFG.MOTEL_PRICE) == nil then
-            notice(where.motel.name, "The payment did not go through.")
+            notice(where.motel.name, L.pay_failed)
             return
         end
         paid = true
@@ -381,10 +440,10 @@ local function sleep(where, minutes)
     fadeIn(1500)
     if after == nil then
         log("time of the last sleep not set: " .. tostring(sleepErr))
-        notice("Slept badly", "You are still tired." .. (paid and " The room was refunded." or ""))
+        notice(L.failed_title, L.failed .. (paid and " " .. L.refunded or ""))
         return
     end
-    notice("Well rested", string.format("Slept %d h %02d min. You are no longer tired.", minutes // 60, minutes % 60))
+    notice(L.rested_title, string.format(L.rested, minutes // 60, minutes % 60))
 
     -- Cross-check: did the game take over the value?
     vise.wait(4000)
@@ -416,6 +475,7 @@ end
 
 local function pinsBuild()
     pinsClear()
+    updateLang()
     if pins.style == nil then
         local map = vise.gameui and vise.gameui.map
         local ok, style = pcall(function()
@@ -428,7 +488,7 @@ local function pinsBuild()
         local id = call("MAP::BLIP_ADD_FOR_COORDS", "u32,v3->i32", pins.style, m[1][1], m[1][2], m[1][3])
         if type(id) == "number" and id ~= 0 then
             table.insert(pins.ids, id)
-            local h = ui("text_key", string.format("%s: sleep $%d", m.name, CFG.MOTEL_PRICE))
+            local h = ui("text_key", string.format(L.pin, m.name, CFG.MOTEL_PRICE))
             if type(h) == "number" then
                 table.insert(pins.texts, h)
                 call("MAP::_BLIP_SET_TEXT_BY_HASH", "i32,u32->", id, h)
@@ -505,6 +565,7 @@ vise.on_tick(function()
         return
     end
     if rest.char ~= char or now >= rest.nextAsk then
+        updateLang()
         local res, err = ask("q", char, 10)
         rest.char, rest.nextAsk = char, clock() + 15
         rest.awake = res and (res.clock - res.slept) or nil
@@ -517,7 +578,7 @@ vise.on_tick(function()
         promptHide()
         return
     end
-    promptShow(where.kind == "car" and "Sleep in car" or string.format("Sleep in motel ($%d)", CFG.MOTEL_PRICE))
+    promptShow(where.kind == "car" and L.car_prompt or string.format(L.motel_prompt, CFG.MOTEL_PRICE))
 end)
 
 -- Safety net in its own tick: if the loop above hangs, the screen still fades back in

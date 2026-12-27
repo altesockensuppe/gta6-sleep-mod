@@ -16,6 +16,13 @@ Confirm the prompt, then choose the alarm like with a bed in the game:
 | X / Y | next / previous alarm: Morning 07:00, Noon 12:30, Evening 18:00, Night 00:01 |
 | B | back |
 
+## Languages
+
+English and German. The mod follows the language of the game and uses English for all others.
+To choose one yourself, set `LANG = "en"` or `LANG = "de"` in the `CFG` block at the top of `scripts/sleep_mod.luau`.
+
+To add a language, copy a block in the `TEXT` table of that file and translate it.
+
 ## Requirements
 
 - GTA VI **1.0.2.1 (Series X build)**. On any other build the plugin refuses to work.
@@ -28,7 +35,7 @@ GTA VI 1.0.2.1, VODKA 0.9.2, VISE 1.1.0, on Bazzite Linux (Proton).
 | Mod version | Status |
 | --- | --- |
 | 1.0.0 | sleeping confirmed in the game: "Tired" is gone, also after saving and restarting |
-| 1.2.0 (current) | offline tests only; the alarm menu, motel positions and payment are not yet confirmed in the game |
+| 1.3.0 (current) | offline tests only; the alarm menu, automatic language, motel positions and payment are not yet confirmed in the game |
 
 Windows is untested.
 
@@ -48,9 +55,10 @@ For a Linux gaming PC reachable over SSH, `HOST=<pc> ./install.sh` does this inc
 - Sleeping is blocked while wanted, during missions, cutscenes and character switches, and with the phone open.
 - Jason and Lucia get tired separately. Each of them has to sleep.
 - Hunger keeps running while you sleep.
-- Settings (price, distances, alarm times) are in the `CFG` block at the top of `scripts/sleep_mod.luau`.
+- Settings (language, price, distances, alarm times) are in the `CFG` block at the top of `scripts/sleep_mod.luau`.
 - The plugin writes to game memory: only the 4-byte time of the last sleep, and only after checking that the record
   belongs to the current character. It uses no hooks, no network and no files.
+- The plugin still reports version 1.2.0 in the log. It has not changed since then.
 - Problems? Search `vise.log` for `sleep_mod`. VISE overwrites this file at every game start.
 
 ## Build and test

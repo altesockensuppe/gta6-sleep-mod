@@ -3,13 +3,28 @@ local G, T, handlers, unloaders, listeners, queue, logs, calls
 local function reset()
     G = { clock = 1573199176, slept = 1573199176 - 100 * 3600, cached = 0, cash = 1000, hp = 60, maxhp = 200, inveh = true, seat = "ped",
           speed = 0, car = true, wanted = 0, mission = false, faded = false, pos = { 0, 0, 0 }, prompt = nil, press = false, group = nil, pick = 0,
-          notices = {}, plugin = true, qerr = nil, serr = nil, sdies = false, blips = {}, nblip = 0, char = 0xD058819F, lag = 1.0, skipAt = nil, skipped = 0, phone = false }
+          notices = {}, plugin = true, qerr = nil, serr = nil, sdies = false, blips = {}, nblip = 0, char = 0xD058819F, lag = 1.0, lang = "en", skipAt = nil, skipped = 0, phone = false }
     G.cached = G.slept
     T, handlers, unloaders, listeners, queue, logs, calls = 0, {}, {}, {}, {}, {}, {}
 end
 local PED, VEH = string.rep("P", 16), string.rep("V", 16)
 local simClock
+-- real joaat, except for the fade: its id must have the high bit set to cover the sign conversion
+local function joaat(s)
+    if s == "sleep_mod_fade" then return 0xC0000001 end
+    local h = 0
+    for i = 1, #s do
+        h = (h + string.byte(string.lower(s), i)) % 2^32
+        h = (h + bit32.lshift(h, 10)) % 2^32
+        h = bit32.bxor(h, bit32.rshift(h, 6))
+    end
+    h = (h + bit32.lshift(h, 3)) % 2^32
+    h = bit32.bxor(h, bit32.rshift(h, 11))
+    return (h + bit32.lshift(h, 15)) % 2^32
+end
+assert(joaat("en") == 0x08659ED8 and joaat("de") == 0x64CB58DA, "joaat")
 local N = {
+    ["LOCALIZATION::GET_CURRENT_LANGUAGE"] = { "->u32", function() return joaat(assert(G.lang, "native missing")) end },
     ["PLAYER::GET_PLAYER_INDEX"] = { "->i32", function() return 0 end },
     ["PLAYER::_GET_PLAYER_CHARACTER_HASH"] = { "i32->u32", function() return G.char end },
     ["STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS"] = { "->b", function() return false end },
@@ -59,7 +74,7 @@ local function plugin(req)
     table.insert(queue, res)
 end
 vise = {
-    joaat = function() return 0xC0000001 end,
+    joaat = joaat,
     log = function(s) assert(#s <= 256, "log line too long") table.insert(logs, s) end,
     on_tick = function(f) table.insert(handlers, { f = f, at = 0 }) end,
     on_unload = function(f) table.insert(unloaders, f) end,
@@ -78,8 +93,8 @@ vise = {
         group = function(h, c) assert(h == nil and #c == 4) assert(G.group == nil, "duplicate menu") G.group = c return 9 end,
         group_poll = function() local p = G.pick G.pick = 0 return p end,
         group_close = function() G.group = nil return true end,
-        text_key = function() return 5 end, text_key_release = function() return true end,
-        map = { row_add = function() return 3 end, style_add = function() return 4 end } },
+        text_key_release = function() return true end,
+        text_key = function(s) G.pin = s return 5 end, map = { row_add = function() return 3 end, style_add = function() return 4 end } },
 }
 local function step(sec)
     local stop = T + sec
