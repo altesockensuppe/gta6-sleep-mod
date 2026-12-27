@@ -35,7 +35,8 @@ GTA VI 1.0.2.1, VODKA 0.9.2, VISE 1.1.0, on Bazzite Linux (Proton).
 | Mod version | Status |
 | --- | --- |
 | 1.0.0 | sleeping confirmed in the game: "Tired" is gone, also after saving and restarting |
-| 1.3.1 (current) | sleeping in the car and the automatic language confirmed in the game; motel positions and payment not yet |
+| 1.3.1 | sleeping in the car and the automatic language confirmed in the game; motel positions and payment not yet |
+| 1.3.2 (current) | new: icon for "Motels" in the list of the map, not yet confirmed in the game |
 
 Windows is untested.
 
@@ -43,8 +44,8 @@ Windows is untested.
 
 1. Back up your saves.
 2. Quit the game.
-3. Copy `plugins/sleep_mod.asi` and `scripts/sleep_mod.luau` into the `plugins` and `scripts` folders of your
-   VODKA installation.
+3. Copy the contents of `plugins` and `scripts` into the folders of the same name of your VODKA installation
+   (`sleep_mod.asi`, `sleep_mod.luau` and the folder `sleep_mod` with the map icon).
 4. Start the game.
 
 For a Linux gaming PC reachable over SSH, `HOST=<pc> ./install.sh` does this including the save backup

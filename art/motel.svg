@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- bed seen from the side, with a moon; only the shape counts, the game sets the colour -->
+  <g fill="#fff">
+    <rect x="6" y="84" width="26" height="150" rx="10"/>
+    <rect x="6" y="170" width="244" height="34" rx="8"/>
+    <rect x="224" y="176" width="26" height="58" rx="10"/>
+    <circle cx="70" cy="133" r="27"/>
+    <path d="M108 160 V124 a18 18 0 0 1 18 -18 H206 a44 44 0 0 1 44 44 V160 Z"/>
+    <path d="M196 12 A40 40 0 1 0 226 74 A34 34 0 0 1 196 12 Z"/>
+  </g>
+</svg>

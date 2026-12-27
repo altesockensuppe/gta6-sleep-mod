@@ -94,7 +94,17 @@ vise = {
         group_poll = function() local p = G.pick G.pick = 0 return p end,
         group_close = function() G.group = nil return true end,
         text_key_release = function() return true end,
-        text_key = function(s) G.pin = s return 5 end, map = { row_add = function() return 3 end, style_add = function() return 4 end } },
+        text_key = function(s) G.pin = s return 5 end, map = {
+            row_add = function(n, o)
+                assert(n == "sleep_mod_motels" and o.label == "Motels")
+                if o.image ~= nil then
+                    assert(o.image == "sleep_mod/motel.png" and o.glyph == true)
+                    if G.noicon then return false, "invalid_arg" end
+                end
+                G.row = o
+                return 3
+            end,
+            style_add = function(_, o) G.style = o return 4 end } },
 }
 local function step(sec)
     local stop = T + sec

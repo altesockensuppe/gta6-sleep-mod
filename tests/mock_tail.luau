@@ -112,6 +112,11 @@ test("Simulation never takes over the time skip: still not tired", function() G.
 test("Plugin missing: idle", function() G.plugin = false end, function() step(40) eq(G.prompt, nil) eq(calls["PLAYER::PLAYER_PED_ID"], nil) assert(#logs == 1 and string.find(logs[1], "does not answer")) end)
 test("Script aborts on a black screen: safety net fades in", function() G.sdies = true end, function() step(4) press(1) step(10) eq(G.faded, true) step(40) eq(G.faded, false) end)
 test("Unload on a black screen", none, function() step(4) press(1) step(0.5) eq(G.faded, true) for _, f in ipairs(unloaders) do f("reload") end eq(G.faded, false) eq(G.prompt, nil) eq(next(G.blips), nil) end)
+test("Map list: row with icon", none, function() step(2) eq(G.row.image, "sleep_mod/motel.png") eq(G.style.category, 3) for _, l in ipairs(logs) do assert(not string.find(l, "icon")) end end)
+test("Map list: icon file missing, row stays", function() G.noicon = true end, function()
+    step(2) assert(G.row, "no row") eq(G.row.image, nil) eq(G.row.glyph, nil) eq(G.style.category, 3) eq(G.nblip, 9)
+    local n = 0 for _, l in ipairs(logs) do if string.find(l, "icon not usable", 1, true) then n += 1 end end eq(n, 1)
+end)
 test("Pins: 9 motels, recreated after loading", none, function() step(2) eq(G.nblip, 9) G.blips = {} step(20) eq(G.nblip, 18) step(60) eq(G.nblip, 18) end)
 print(string.format("%d tests, %d failures", count, failed))
 if failed > 0 then error("tests failed") end

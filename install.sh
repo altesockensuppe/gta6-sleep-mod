@@ -13,9 +13,9 @@ VODKA_DIR=${VODKA_DIR:-VODKA/v0.9.2/vodka}
 SSH=(ssh -o BatchMode=yes -o ServerAliveInterval=30 "$HOST")
 
 if [[ $MODE != --remove ]]; then
-    SUMS=$(sha256sum plugins/sleep_mod.asi scripts/sleep_mod.luau | awk '{print $1}' | paste -sd' ')
+    SUMS=$(sha256sum plugins/sleep_mod.asi scripts/sleep_mod.luau scripts/sleep_mod/motel.png | awk '{print $1}' | paste -sd' ')
     TMP=$("${SSH[@]}" 'mkdir -p ~/.cache && mktemp -d ~/.cache/sleep_mod.XXXXXX')
-    scp -q -o BatchMode=yes plugins/sleep_mod.asi scripts/sleep_mod.luau "$HOST:$TMP/"
+    scp -q -o BatchMode=yes plugins/sleep_mod.asi scripts/sleep_mod.luau scripts/sleep_mod/motel.png "$HOST:$TMP/"
 fi
 
 "${SSH[@]}" bash -s -- "$MODE" "$VODKA_DIR" "${TMP:--}" ${SUMS:-} <<'R'
@@ -34,18 +34,20 @@ fi
 # "ausruhen" was the name before 1.2.0; both versions together would show every prompt twice
 old=("$dir/plugins/ausruhen.asi" "$dir/scripts/ausruhen.luau")
 if [[ $mode == --remove ]]; then
-    rm -fv -- "$dir/plugins/sleep_mod.asi" "$dir/scripts/sleep_mod.luau" "${old[@]}"
+    rm -fv -- "$dir/plugins/sleep_mod.asi" "$dir/scripts/sleep_mod.luau" "$dir/scripts/sleep_mod/motel.png" "${old[@]}"
+    rmdir -- "$dir/scripts/sleep_mod" 2>/dev/null || true
     exit 0
 fi
-read -r a b < <(cd "$tmp" && sha256sum sleep_mod.asi sleep_mod.luau | awk '{print $1}' | paste -sd' ')
-[[ $a == "$4" && $b == "$5" ]] || { echo "Checksum mismatch after the transfer"; exit 1; }
+read -r a b c < <(cd "$tmp" && sha256sum sleep_mod.asi sleep_mod.luau motel.png | awk '{print $1}' | paste -sd' ')
+[[ $a == "$4" && $b == "$5" && $c == "$6" ]] || { echo "Checksum mismatch after the transfer"; exit 1; }
 data=$HOME/.local/share/vodka
 bak=$data/backups/before-sleep_mod-$(date +%Y%m%d-%H%M%S).tgz
 mkdir -p "$data/backups"
 tar -C "$data" -czf "$bak" data && tar -tzf "$bak" >/dev/null
 echo "Saves backed up: $bak"
 install -m 644 "$tmp/sleep_mod.asi" "$dir/plugins/sleep_mod.asi"
+install -D -m 644 "$tmp/motel.png" "$dir/scripts/sleep_mod/motel.png"
 install -m 644 "$tmp/sleep_mod.luau" "$dir/scripts/sleep_mod.luau"
 rm -fv -- "${old[@]}"
-echo "Installed: $dir/plugins/sleep_mod.asi, $dir/scripts/sleep_mod.luau"
+echo "Installed: $dir/plugins/sleep_mod.asi, $dir/scripts/sleep_mod.luau, $dir/scripts/sleep_mod/motel.png"
 R

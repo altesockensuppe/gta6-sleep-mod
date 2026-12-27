@@ -1,4 +1,4 @@
--- sleep_mod.luau  (Sleep Mod 1.3.1)  --  GTA VI 1.0.2.1 story mode, VISE >= 1.1.0
+-- sleep_mod.luau  (Sleep Mod 1.3.2)  --  GTA VI 1.0.2.1 story mode, VISE >= 1.1.0
 --
 -- Sleep in a parked car or in a motel. Afterwards the "Tired" status is gone.
 --   Car:   stop as the driver, wait a moment -> prompt "Sleep in car" (a bit later if you are not tired)
@@ -83,6 +83,7 @@ local MOTELS = {
 
 local BANK = 0x545AA73A             -- account for VISE::_ADD_CASH (delta 0 only reads)
 local SAFEHOUSE_STYLE = 0xFA79D23F  -- BLIP_STYLE_SAFEHOUSE
+local MOTEL_ICON = "sleep_mod/motel.png" -- inside scripts/; only its shape is used, the game colours it
 local FADE_ID, FADE_ARG = vise.joaat("sleep_mod_fade"), 21 -- 21: the value the game scripts always pass
 local NO_ENTITY = string.rep("\0", 16)
 local LEADS = { [0x072B3FF4] = "Jason", [0xD058819F] = "Lucia" }
@@ -480,7 +481,12 @@ local function pinsBuild()
     if pins.style == nil then
         local map = vise.gameui and vise.gameui.map
         local ok, style = pcall(function()
-            local row = map.row_add("sleep_mod_motels", { label = "Motels" })
+            -- entry in the map's list; without the picture the game shows it with an empty icon
+            local row, err = map.row_add("sleep_mod_motels", { label = "Motels", image = MOTEL_ICON, glyph = true })
+            if not row then
+                once("icon", "motel icon not usable (" .. tostring(err) .. "): scripts/" .. MOTEL_ICON .. " missing?")
+                row = map.row_add("sleep_mod_motels", { label = "Motels" })
+            end
             return map.style_add("sleep_mod_motel", { parent = SAFEHOUSE_STYLE, category = row or nil, sprite_color = 0x7FB2FF })
         end)
         pins.style = ok and type(style) == "number" and style or SAFEHOUSE_STYLE
