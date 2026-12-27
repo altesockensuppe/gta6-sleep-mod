@@ -1,0 +1,67 @@
+# GTA 6 Sleep Mod
+
+Sleep in your car or in a motel to get rid of the "Tired" status in GTA VI.
+Story mode only. Runs on the VODKA launcher with the VISE script extender.
+
+| Place | Condition | Effect |
+| --- | --- | --- |
+| Car | driver's seat, standing still for 2 s, awake for at least 16 h | no longer tired |
+| Motel | on foot, within 40 m of one of nine motels (marked on the map) | costs $120, no longer tired, health and stamina restored |
+
+Confirm the prompt, then choose the alarm like with a bed in the game:
+
+| Button | Action |
+| --- | --- |
+| A | sleep until the time shown |
+| X / Y | next / previous alarm: Morning 07:00, Noon 12:30, Evening 18:00, Night 00:01 |
+| B | back |
+
+## Requirements
+
+- GTA VI **1.0.2.1 (Series X build)**. On any other build the plugin refuses to work.
+- VODKA with **VISE 1.1.0** or newer
+
+## Tested versions
+
+GTA VI 1.0.2.1, VODKA 0.9.2, VISE 1.1.0, on Bazzite Linux (Proton).
+
+| Mod version | Status |
+| --- | --- |
+| 1.0.0 | sleeping confirmed in the game: "Tired" is gone, also after saving and restarting |
+| 1.2.0 (current) | offline tests only; the alarm menu, motel positions and payment are not yet confirmed in the game |
+
+Windows is untested.
+
+## Installation
+
+1. Back up your saves.
+2. Quit the game.
+3. Copy `plugins/sleep_mod.asi` and `scripts/sleep_mod.luau` into the `plugins` and `scripts` folders of your
+   VODKA installation.
+4. Start the game.
+
+For a Linux gaming PC reachable over SSH, `HOST=<pc> ./install.sh` does this including the save backup
+(`--wait` waits for the game to end, `--remove` uninstalls).
+
+## Good to know
+
+- Sleeping is blocked while wanted, during missions, cutscenes and character switches, and with the phone open.
+- Jason and Lucia get tired separately. Each of them has to sleep.
+- Hunger keeps running while you sleep.
+- Settings (price, distances, alarm times) are in the `CFG` block at the top of `scripts/sleep_mod.luau`.
+- The plugin writes to game memory: only the 4-byte time of the last sleep, and only after checking that the record
+  belongs to the current character. It uses no hooks, no network and no files.
+- Problems? Search `vise.log` for `sleep_mod`. VISE overwrites this file at every game start.
+
+## Build and test
+
+    ./build.sh                                 # needs clang, lld-link, llvm-dlltool
+    LUAU=/path/to/luau tests/run.sh            # add HEAP=heap.bin to test the plugin too
+
+`tests/dump_heap.py` creates `heap.bin` from the running game (read-only). Do not publish that file, it contains
+game memory.
+
+## License
+
+MIT, see `LICENSE`. Uses or builds on VISE (`vise.h`), Kerosene (record layout and checks) and ViceHook (motel
+positions), all MIT; their licenses are in `third_party/`.

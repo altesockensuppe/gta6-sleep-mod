@@ -1,0 +1,3 @@
+# build output and heap snapshots (contain game memory)
+build/
+*.bin
