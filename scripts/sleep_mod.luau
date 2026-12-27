@@ -1,7 +1,7 @@
--- sleep_mod.luau  (Sleep Mod 1.3.0)  --  GTA VI 1.0.2.1 story mode, VISE >= 1.1.0
+-- sleep_mod.luau  (Sleep Mod 1.3.1)  --  GTA VI 1.0.2.1 story mode, VISE >= 1.1.0
 --
 -- Sleep in a parked car or in a motel. Afterwards the "Tired" status is gone.
---   Car:   stop as the driver, wait a moment -> prompt "Sleep in car" (only after CAR_MIN_AWAKE_H awake)
+--   Car:   stop as the driver, wait a moment -> prompt "Sleep in car" (a bit later if you are not tired)
 --   Motel: walk up to a motel -> prompt "Sleep in motel", costs MOTEL_PRICE
 --   Then as with a bed: "Sleep until Morning / Noon / Evening / Night", change the alarm with X / Y
 --
@@ -10,8 +10,9 @@
 
 local CFG = {
     LANG              = "auto", -- "auto" = language of the game, or fixed: "en", "de"
-    CAR_MIN_AWAKE_H   = 16,    -- only offer the car after this many hours awake (you get tired at 48 h)
-    CAR_STILL_S       = 2.0,   -- how long the car has to stand still
+    CAR_STILL_S       = 2.0,   -- how long the car has to stand still before the prompt shows up
+    CAR_STILL_RESTED_S = 6.0,  -- the same while awake for less than CAR_RESTED_H, so it stays away at traffic lights
+    CAR_RESTED_H      = 16,    -- hours (you get tired at 48 h)
     MOTEL_PRICE       = 120,   -- dollars from the bank account
     MOTEL_RADIUS      = 40.0,  -- metres around the motel position (horizontal)
     MOTEL_HEIGHT      = 20.0,  -- metres of height difference
@@ -573,7 +574,7 @@ vise.on_tick(function()
         rest.err = err
         where = situation(0) -- the situation may have changed while waiting
     end
-    if where == nil or rest.awake == nil or (where.kind == "car" and rest.awake < CFG.CAR_MIN_AWAKE_H * 3600) then
+    if where == nil or rest.awake == nil or (where.kind == "car" and still < CFG.CAR_STILL_RESTED_S and rest.awake < CFG.CAR_RESTED_H * 3600) then
         where = nil
         promptHide()
         return

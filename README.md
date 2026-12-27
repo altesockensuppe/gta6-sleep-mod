@@ -5,7 +5,7 @@ Story mode only. Runs on the VODKA launcher with the VISE script extender.
 
 | Place | Condition | Effect |
 | --- | --- | --- |
-| Car | driver's seat, standing still for 2 s, awake for at least 16 h | no longer tired |
+| Car | driver's seat, standing still for 2 s (6 s if awake for less than 16 h) | no longer tired |
 | Motel | on foot, within 40 m of one of nine motels (marked on the map) | costs $120, no longer tired, health and stamina restored |
 
 Confirm the prompt, then choose the alarm like with a bed in the game:
@@ -35,7 +35,7 @@ GTA VI 1.0.2.1, VODKA 0.9.2, VISE 1.1.0, on Bazzite Linux (Proton).
 | Mod version | Status |
 | --- | --- |
 | 1.0.0 | sleeping confirmed in the game: "Tired" is gone, also after saving and restarting |
-| 1.3.0 (current) | offline tests only; the alarm menu, automatic language, motel positions and payment are not yet confirmed in the game |
+| 1.3.1 (current) | sleeping in the car and the automatic language confirmed in the game; motel positions and payment not yet |
 
 Windows is untested.
 
