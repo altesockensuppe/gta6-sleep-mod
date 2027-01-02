@@ -38,7 +38,7 @@ GTA VI 1.0.2.1, VODKA 0.9.2, VISE 1.1.0, on Bazzite Linux (Proton).
 | 1.0.0 | sleeping confirmed in the game: "Tired" is gone, also after saving and restarting |
 | 1.3.1 | sleeping in the car and the automatic language confirmed in the game; motel positions and payment not yet |
 | 1.3.2 | new: icon for "Motels" in the list of the map, not yet confirmed in the game |
-| 1.4.0 (current) | new: sleeping in the car together, not yet confirmed in the game |
+| 1.4.0 (current) | sleeping in the car together confirmed in the game: both are rested; a rising relationship not yet, it was already at 100 in the test |
 
 Windows is untested.
 
