@@ -1,8 +1,9 @@
--- sleep_mod.luau  (Sleep Mod 1.3.2)  --  GTA VI 1.0.2.1 story mode, VISE >= 1.1.0
+-- sleep_mod.luau  (Sleep Mod 1.4.0)  --  GTA VI 1.0.2.1 story mode, VISE >= 1.1.0
 --
 -- Sleep in a parked car or in a motel. Afterwards the "Tired" status is gone.
 --   Car:   stop as the driver, wait a moment -> prompt "Sleep in car" (a bit later if you are not tired)
 --   Motel: walk up to a motel -> prompt "Sleep in motel", costs MOTEL_PRICE
+--   If Jason and Lucia both sit in the car, both are rested and their relationship gets better.
 --   Then as with a bed: "Sleep until Morning / Noon / Evening / Night", change the alarm with X / Y
 --
 -- Needs plugins/sleep_mod.asi (sets the time of the last sleep; Luau can only read memory).
@@ -20,6 +21,7 @@ local CFG = {
     -- wake-up times as with the game's beds: hour, minute (morning, noon, evening, night)
     WAKE              = { { 7, 0 }, { 12, 30 }, { 18, 0 }, { 0, 1 } },
     MENU_TIMEOUT_S    = 20,    -- after the last button press
+    BOND_PAUSE_H      = 12,    -- game hours between two relationship boosts (the game does the same), 0 = no pause
 }
 
 -- Everything the player sees. To add a language: copy a block, translate it, keep the % placeholders.
@@ -28,6 +30,7 @@ local TEXT = {
     en = {
         wake = { "Morning", "Noon", "Evening", "Night" },
         car_prompt = "Sleep in car",
+        car_prompt_both = "Sleep in car together",
         motel_prompt = "Sleep in motel ($%d)",
         sleep_until = "Sleep until %s (%02d:%02d)",
         set_alarm = "Set alarm to %s",
@@ -43,11 +46,17 @@ local TEXT = {
         refunded = "The room was refunded.",
         rested_title = "Well rested",
         rested = "Slept %d h %02d min. You are no longer tired.",
+        rested_both = "Slept %d h %02d min. Jason and Lucia are no longer tired.",
+        mate_failed = "%s is not rested.",
+        bond_up = "Your relationship got better.",
+        bond_same = "Your relationship stays the same for now.",
+        bond_wait = "Next relationship boost in %d h.",
         pin = "%s: sleep $%d",
     },
     de = {
         wake = { "Morgen", "Mittag", "Abend", "Nacht" },
         car_prompt = "Im Auto schlafen",
+        car_prompt_both = "Zusammen im Auto schlafen",
         motel_prompt = "Im Motel schlafen ($%d)",
         sleep_until = "Schlafen bis %s (%02d:%02d)",
         set_alarm = "Wecker auf %s",
@@ -63,6 +72,11 @@ local TEXT = {
         refunded = "Das Zimmer wurde erstattet.",
         rested_title = "Ausgeschlafen",
         rested = "%d Std. %02d Min. geschlafen. Müdigkeit ist weg.",
+        rested_both = "%d Std. %02d Min. geschlafen. Jason und Lucia sind ausgeruht.",
+        mate_failed = "%s ist nicht ausgeruht.",
+        bond_up = "Eure Beziehung ist besser geworden.",
+        bond_same = "Eure Beziehung bleibt vorerst gleich.",
+        bond_wait = "Nächster Beziehungsboost in %d Std.",
         pin = "%s: Schlafen $%d",
     },
 }
@@ -87,6 +101,10 @@ local MOTEL_ICON = "sleep_mod/motel.png" -- inside scripts/; only its shape is u
 local FADE_ID, FADE_ARG = vise.joaat("sleep_mod_fade"), 21 -- 21: the value the game scripts always pass
 local NO_ENTITY = string.rep("\0", 16)
 local LEADS = { [0x072B3FF4] = "Jason", [0xD058819F] = "Lucia" }
+local MATE = { [0x072B3FF4] = 0xD058819F, [0xD058819F] = 0x072B3FF4 } -- the other one
+-- What the game scripts report when the two get intimate at a safehouse. The game decides how much it
+-- counts and keeps the value within the limits of the story.
+local BOND_KIND, BOND_EVENT = vise.joaat("smallgain"), vise.joaat("safehouseintimacy")
 local TIRED_S = 48 * 3600
 
 local function clock() return vise.time.clock() end -- real seconds, including waits
@@ -98,6 +116,7 @@ local prompt = { id = nil, text = nil }
 local groupId = nil
 local faded, fadeLimit = false, 0.0
 local cooldown = 0.0
+local bondAt = nil -- game clock of the last relationship boost
 local pins = { ids = {}, texts = {}, style = nil, nextTry = 0.0 }
 local logged = {}
 local L = TEXT.en -- active language, see updateLang
@@ -219,7 +238,16 @@ local function isCar(veh)
     return car == true
 end
 
--- { kind = "car"|"motel", ped, veh?, motel? } or nil; dt is only used for the standing time
+-- Does the other main character sit in this vehicle?
+local function mateIn(veh, ped)
+    local mate = call("PLAYER::_GET_PARTNER_PED", "->h")
+    return vise.native.handle_valid(mate) and mate ~= ped
+        and call("PED::IS_PED_DEAD_OR_DYING", "h,b->b", mate, true) == false
+        and call("PED::IS_PED_IN_ANY_VEHICLE", "h,b,b,b->b", mate, false, false, false) == true
+        and call("PED::GET_VEHICLE_PED_IS_USING", "h,b->h", mate, false) == veh
+end
+
+-- { kind = "car"|"motel", ped, veh?, mate?, motel? } or nil; dt is only used for the standing time
 local function situation(dt)
     local ped = call("PLAYER::PLAYER_PED_ID", "->h")
     if not vise.native.handle_valid(ped) or call("PED::IS_PED_DEAD_OR_DYING", "h,b->b", ped, true) ~= false then
@@ -241,7 +269,7 @@ local function situation(dt)
             or not isCar(veh) or blocked() then
             return nil
         end
-        return { kind = "car", ped = ped, veh = veh }
+        return { kind = "car", ped = ped, veh = veh, mate = mateIn(veh, ped) }
     end
     still = 0.0
     if inVeh ~= false then return nil end
@@ -377,9 +405,46 @@ local function bank(delta)
     return type(balance) == "number" and balance >= 0 and balance or nil
 end
 
+-- Relationship boost after sleeping next to each other; returns the sentence for the notice
+local function bond(now)
+    local since = bondAt and now - bondAt or nil -- negative after loading an older save
+    if since and since >= 0 and since < CFG.BOND_PAUSE_H * 3600 then
+        log(string.format("relationship: last boost %.1f h ago, pause is %d h", since / 3600, CFG.BOND_PAUSE_H))
+        return string.format(L.bond_wait, math.ceil(CFG.BOND_PAUSE_H - since / 3600))
+    end
+    local before, err = call("PLAYER::_GET_RELATIONSHIP_VALUE", "->f32")
+    if type(before) == "number" then
+        local _
+        _, err = call("PLAYER::_ADD_RELATIONSHIP_SCRIPT_EVENT", "u32,u32->", BOND_KIND, BOND_EVENT)
+    end
+    if type(before) ~= "number" or err then
+        log("relationship: no boost (" .. tostring(err or "value not readable") .. ")")
+        return nil
+    end
+    local value, limit = before, clock() + 2
+    while value <= before and clock() < limit do
+        vise.wait(100)
+        value = call("PLAYER::_GET_RELATIONSHIP_VALUE", "->f32") or before
+    end
+    log(string.format("relationship: %.2f -> %.2f", before, value))
+    if value <= before then return L.bond_same end -- at the maximum, or the story allows no more right now
+    bondAt = now
+    return L.bond_up
+end
+
+local function report(char, place, before, check)
+    log(string.format("%s, %s: awake %.1f h before, now %.1f h (list) / %.1f h (game), clock +%.1f h -> %s",
+        LEADS[char], place,
+        (before.clock - before.slept) / 3600, (check.clock - check.slept) / 3600, (check.clock - check.cached) / 3600,
+        (check.clock - before.clock) / 3600,
+        check.clock - check.cached < TIRED_S and "no longer tired" or "STILL TIRED"))
+end
+
 local function sleep(where, minutes)
     local char = character()
     if char == nil then return end
+    local mate = where.mate and MATE[char] or nil
+    local mateBefore = mate and ask("q", mate, 10) or nil
     -- the record must be reachable before paying and skipping time
     local before, err = ask("q", char, 10)
     if before == nil then
@@ -439,13 +504,25 @@ local function sleep(where, minutes)
     end
     if after == nil and paid then bank(CFG.MOTEL_PRICE) end
 
+    local mateAfter, mateErr = nil, nil
+    if after ~= nil and mate then
+        mateAfter, mateErr = ask("s", mate, 9)
+        if mateAfter == nil then log(LEADS[mate] .. ": time of the last sleep not set: " .. tostring(mateErr)) end
+    end
+
     fadeIn(1500)
     if after == nil then
         log("time of the last sleep not set: " .. tostring(sleepErr))
         notice(L.failed_title, L.failed .. (paid and " " .. L.refunded or ""))
         return
     end
-    notice(L.rested_title, string.format(L.rested, minutes // 60, minutes % 60))
+    local body = string.format(mateAfter and L.rested_both or L.rested, minutes // 60, minutes % 60)
+    if mate then
+        if mateAfter == nil then body ..= " " .. string.format(L.mate_failed, LEADS[mate]) end
+        local text = bond(after.clock)
+        if text then body ..= " " .. text end
+    end
+    notice(L.rested_title, body, mate and 9 or 6)
 
     -- Cross-check: did the game take over the value?
     vise.wait(4000)
@@ -453,11 +530,15 @@ local function sleep(where, minutes)
     if check == nil then
         log("cross-check not possible: " .. tostring(checkErr))
     else
-        log(string.format("%s, %s: awake %.1f h before, now %.1f h (list) / %.1f h (game), clock +%.1f h -> %s",
-            LEADS[char], where.kind == "car" and "car" or where.motel.name,
-            (before.clock - before.slept) / 3600, (check.clock - check.slept) / 3600, (check.clock - check.cached) / 3600,
-            (check.clock - before.clock) / 3600,
-            check.clock - check.cached < TIRED_S and "no longer tired" or "STILL TIRED"))
+        report(char, where.kind == "car" and "car" or where.motel.name, before, check)
+    end
+    if mateAfter ~= nil then
+        check, checkErr = ask("q", mate, 10)
+        if check == nil then
+            log("cross-check not possible for " .. LEADS[mate] .. ": " .. tostring(checkErr))
+        else
+            report(mate, "car", mateBefore or mateAfter, check)
+        end
     end
 end
 
@@ -585,7 +666,7 @@ vise.on_tick(function()
         promptHide()
         return
     end
-    promptShow(where.kind == "car" and L.car_prompt or string.format(L.motel_prompt, CFG.MOTEL_PRICE))
+    promptShow(where.kind == "car" and (where.mate and L.car_prompt_both or L.car_prompt) or string.format(L.motel_prompt, CFG.MOTEL_PRICE))
 end)
 
 -- Safety net in its own tick: if the loop above hangs, the screen still fades back in

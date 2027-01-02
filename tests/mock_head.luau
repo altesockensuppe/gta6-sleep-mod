@@ -3,11 +3,15 @@ local G, T, handlers, unloaders, listeners, queue, logs, calls
 local function reset()
     G = { clock = 1573199176, slept = 1573199176 - 100 * 3600, cached = 0, cash = 1000, hp = 60, maxhp = 200, inveh = true, seat = "ped",
           speed = 0, car = true, wanted = 0, mission = false, faded = false, pos = { 0, 0, 0 }, prompt = nil, press = false, group = nil, pick = 0,
-          notices = {}, plugin = true, qerr = nil, serr = nil, sdies = false, blips = {}, nblip = 0, char = 0xD058819F, lag = 1.0, lang = "en", skipAt = nil, skipped = 0, phone = false }
+          notices = {}, plugin = true, qerr = nil, serr = nil, sdies = false, blips = {}, nblip = 0, char = 0xD058819F, lag = 1.0, lang = "en", skipAt = nil, skipped = 0, phone = false,
+          mate = nil, other = 1573199176 - 60 * 3600, oerr = nil, bond = 40, bondmax = 100, bondlag = 0.3, bonds = 0 }
     G.cached = G.slept
     T, handlers, unloaders, listeners, queue, logs, calls = 0, {}, {}, {}, {}, {}, {}
 end
 local PED, VEH = string.rep("P", 16), string.rep("V", 16)
+local MPED, VEH2, NONE = string.rep("M", 16), string.rep("W", 16), string.rep("\0", 16)
+-- G.mate: nil = far away / not loaded, "car" = passenger, "foot" = next to the car, "other" = in another car, "dead" = dead in the car,
+-- "left" = got out, the game still names the car, "self" = the game names the player
 local simClock
 -- real joaat, except for the fade: its id must have the high bit set to cover the sign conversion
 local function joaat(s)
@@ -27,6 +31,14 @@ local N = {
     ["LOCALIZATION::GET_CURRENT_LANGUAGE"] = { "->u32", function() return joaat(assert(G.lang, "native missing")) end },
     ["PLAYER::GET_PLAYER_INDEX"] = { "->i32", function() return 0 end },
     ["PLAYER::_GET_PLAYER_CHARACTER_HASH"] = { "i32->u32", function() return G.char end },
+    ["PLAYER::_GET_PARTNER_PED"] = { "->h", function() return G.mate == "self" and PED or G.mate and MPED or NONE end },
+    ["PLAYER::_GET_RELATIONSHIP_VALUE"] = { "->f32", function()
+        if G.bondAt and T >= G.bondAt then G.bond = math.min(G.bond + 2.5, math.max(G.bond, G.bondmax)) G.bondAt = nil end
+        return assert(G.bond, "value missing")
+    end },
+    ["PLAYER::_ADD_RELATIONSHIP_SCRIPT_EVENT"] = { "u32,u32->", function(kind, event)
+        assert(kind == 0x671ED41D and event == 0xCA10042F, "kind, event")
+        assert(not G.faded, "relationship boost on a black screen") G.bonds += 1 G.bondAt = T + G.bondlag end },
     ["STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS"] = { "->b", function() return false end },
     ["CAMERA::IS_SCREEN_FADED_IN"] = { "->b", function() return not G.faded end },
     ["CAMERA::IS_SCREEN_FADED_OUT"] = { "->b", function() return G.faded end },
@@ -34,9 +46,9 @@ local N = {
     ["ENTITY::GET_ENTITY_MODEL"] = { "h->u64", function() return "0x00000000DEADBEEF" end },
     ["VEHICLE::IS_THIS_MODEL_A_CAR"] = { "u64->b", function(m) assert(m == "0x00000000DEADBEEF") return G.car end },
     ["PLAYER::PLAYER_PED_ID"] = { "->h", function() return PED end },
-    ["PED::IS_PED_DEAD_OR_DYING"] = { "h,b->b", function() return G.dead == true end },
-    ["PED::IS_PED_IN_ANY_VEHICLE"] = { "h,b,b,b->b", function() return G.inveh end },
-    ["PED::GET_VEHICLE_PED_IS_USING"] = { "h,b->h", function() return VEH end },
+    ["PED::IS_PED_DEAD_OR_DYING"] = { "h,b->b", function(p) if p == MPED then return G.mate == "dead" end return G.dead == true end },
+    ["PED::IS_PED_IN_ANY_VEHICLE"] = { "h,b,b,b->b", function(p) if p == MPED then return G.mate ~= "foot" and G.mate ~= "left" end return G.inveh end },
+    ["PED::GET_VEHICLE_PED_IS_USING"] = { "h,b->h", function(p) if p == MPED then return G.mate == "other" and VEH2 or G.mate == "foot" and NONE or VEH end return VEH end },
     ["ENTITY::GET_ENTITY_SPEED"] = { "h->f32", function() return G.speed end },
     ["VEHICLE::GET_PED_IN_VEHICLE_SEAT"] = { "h,i32->h", function(_, s) assert(s == -1) return G.seat == "ped" and PED or string.rep("X", 16) end },
     ["ENTITY::IS_ENTITY_IN_WATER"] = { "h->b", function() return false end },
@@ -65,9 +77,15 @@ local function plugin(req)
     if not G.plugin then return end
     local res
     if op == "p" then res = { id = id, ok = true, version = "1.2.0" }
-    elseif G.qerr or (op == "s" and G.serr) then res = { id = id, ok = false, err = G.qerr or G.serr }
+    elseif G.qerr or (op == "s" and G.serr and tonumber(ch) == G.char) then res = { id = id, ok = false, err = G.qerr or G.serr }
+    elseif tonumber(ch) ~= G.char then
+        assert(tonumber(ch) == (G.char == 0xD058819F and 0x072B3FF4 or 0xD058819F) and G.mate, "wrong character")
+        if G.oerr == op then res = { id = id, ok = false, err = "recheck" }
+        else
+            if op == "s" then if G.serr == nil then assert(simClock() - G.slept < 600, "passenger before the driver") end G.other = simClock() end
+            res = { id = id, ok = true, clock = simClock(), slept = G.other, cached = G.other, meal = 1 }
+        end
     else
-        assert(tonumber(ch) == G.char)
         if op == "s" then G.slept = simClock() G.cached = G.slept end
         res = { id = id, ok = true, clock = simClock(), slept = G.slept, cached = G.cached, meal = 1 }
     end
@@ -80,7 +98,7 @@ vise = {
     on_unload = function(f) table.insert(unloaders, f) end,
     wait = function(ms) coroutine.yield(ms) end,
     time = { clock = function() return 5000 + T end },
-    native = { available = function() return true end, handle_valid = function(h) return type(h) == "string" and #h == 16 end,
+    native = { available = function() return true end, handle_valid = function(h) return type(h) == "string" and #h == 16 and h ~= NONE end,
         call = function(name, sig, ...) local n = N[name] assert(n, "unknown: " .. name) assert(n[1] == sig, name .. ": " .. sig) calls[name] = (calls[name] or 0) + 1 return n[2](...) end },
     events = { on = function(n, f) assert(n == "sleep_mod:res") table.insert(listeners, f) end,
         emit = function(n, p) assert(n == "sleep_mod:req") if G.sdies and string.find(p, " s ") then error("intentional abort") end plugin(p) end },

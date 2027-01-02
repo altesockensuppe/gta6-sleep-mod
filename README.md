@@ -6,6 +6,7 @@ Story mode only. Runs on the VODKA launcher with the VISE script extender.
 | Place | Condition | Effect |
 | --- | --- | --- |
 | Car | driver's seat, standing still for 2 s (6 s if awake for less than 16 h) | no longer tired |
+| Car, Jason and Lucia both in it | the same | both no longer tired, and their relationship gets better |
 | Motel | on foot, within 40 m of one of nine motels (marked on the map) | costs $120, no longer tired, health and stamina restored |
 
 Confirm the prompt, then choose the alarm like with a bed in the game:
@@ -36,7 +37,8 @@ GTA VI 1.0.2.1, VODKA 0.9.2, VISE 1.1.0, on Bazzite Linux (Proton).
 | --- | --- |
 | 1.0.0 | sleeping confirmed in the game: "Tired" is gone, also after saving and restarting |
 | 1.3.1 | sleeping in the car and the automatic language confirmed in the game; motel positions and payment not yet |
-| 1.3.2 (current) | new: icon for "Motels" in the list of the map, not yet confirmed in the game |
+| 1.3.2 | new: icon for "Motels" in the list of the map, not yet confirmed in the game |
+| 1.4.0 (current) | new: sleeping in the car together, not yet confirmed in the game |
 
 Windows is untested.
 
@@ -54,11 +56,15 @@ For a Linux gaming PC reachable over SSH, `HOST=<pc> ./install.sh` does this inc
 ## Good to know
 
 - Sleeping is blocked while wanted, during missions, cutscenes and character switches, and with the phone open.
-- Jason and Lucia get tired separately. Each of them has to sleep.
+- Jason and Lucia get tired separately. Each of them has to sleep, unless both sit in the car: then the prompt reads
+  "Sleep in car together" and counts for both. In a motel only the character you play is rested.
+- The relationship boost is the event the game itself uses when the two get intimate at a safehouse. The game decides
+  how much it counts and keeps to the limits of the story, so the value may stay the same. It works once every 12 game
+  hours (`BOND_PAUSE_H`).
 - Hunger keeps running while you sleep.
 - Settings (language, price, distances, alarm times) are in the `CFG` block at the top of `scripts/sleep_mod.luau`.
 - The plugin writes to game memory: only the 4-byte time of the last sleep, and only after checking that the record
-  belongs to the current character. It uses no hooks, no network and no files.
+  belongs to the character who sleeps. It uses no hooks, no network and no files.
 - The plugin still reports version 1.2.0 in the log. It has not changed since then.
 - Problems? Search `vise.log` for `sleep_mod`. VISE overwrites this file at every game start.
 

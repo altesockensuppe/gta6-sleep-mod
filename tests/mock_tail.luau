@@ -48,10 +48,22 @@ local function speaks(lang)
             or "Can't sleep: " .. ({ "The game has paused tiredness right now (e.g. a mission).", "The game is still loading.", "The sleep record can't be read right now." })[i])
     end
 end
+-- two nights together in the car, then one where the passenger's record can't be written
+local function speaksBoth(lang)
+    local de = lang == "de"
+    local both = de and "^Ausgeschlafen: %d+ Std%. %d%d Min%. geschlafen%. Jason und Lucia sind ausgeruht%. " or "^Well rested: Slept %d+ h %d%d min%. Jason and Lucia are no longer tired%. "
+    G.mate = "car" at(22, 0) step(4) eq(G.prompt, de and "Zusammen im Auto schlafen" or "Sleep in car together")
+    press(1) step(20) assert(string.find(G.notices[1], both .. (de and "Eure Beziehung ist besser geworden%.$" or "Your relationship got better%.$")), G.notices[1])
+    step(10) press(1) step(20) assert(string.find(G.notices[2], both .. (de and "Nächster Beziehungsboost in %d+ Std%.$" or "Next relationship boost in %d+ h%.$")), G.notices[2])
+    G.bondmax, G.oerr = 0, "s" at(22, 0) G.clock += 48 * 3600 G.slept += 48 * 3600 G.cached = G.slept step(20) press(1) step(20)
+    assert(string.find(G.notices[3], de and "Müdigkeit ist weg%. Jason ist nicht ausgeruht%. Eure Beziehung bleibt vorerst gleich%.$" or "You are no longer tired%. Jason is not rested%. Your relationship stays the same for now%.$"), G.notices[3])
+end
 if FORCED == "auto" then
     for _, c in ipairs({ { "en", "en" }, { "de", "de" }, { "ru", "en" } }) do
         test("Language: game " .. c[1] .. " -> " .. c[2], function() G.lang = c[1] end, function() speaks(c[2]) assert(string.find(table.concat(logs, "|"), "game language 0x%x+ %-> " .. c[2])) end)
     end
+    test("Language, both in the car: en", none, function() speaksBoth("en") end)
+    test("Language, both in the car: de", function() G.lang = "de" end, function() speaksBoth("de") end)
     test("Language: game does not tell -> en", function() G.lang = nil end, function() speaks("en") end)
 else
     local want = FORCED == "fr" and "de" or FORCED -- fr is not in the table: falls back to the game language
@@ -112,6 +124,46 @@ test("Simulation never takes over the time skip: still not tired", function() G.
 test("Plugin missing: idle", function() G.plugin = false end, function() step(40) eq(G.prompt, nil) eq(calls["PLAYER::PLAYER_PED_ID"], nil) assert(#logs == 1 and string.find(logs[1], "does not answer")) end)
 test("Script aborts on a black screen: safety net fades in", function() G.sdies = true end, function() step(4) press(1) step(10) eq(G.faded, true) step(40) eq(G.faded, false) end)
 test("Unload on a black screen", none, function() step(4) press(1) step(0.5) eq(G.faded, true) for _, f in ipairs(unloaders) do f("reload") end eq(G.faded, false) eq(G.prompt, nil) eq(next(G.blips), nil) end)
+local function otherH() return (G.clock - G.other) / 3600 end
+local function logHas(t) return string.find(table.concat(logs, "|"), t, 1, true) ~= nil end
+for _, c in ipairs({ { 0xD058819F, "Lucia", "Jason" }, { 0x072B3FF4, "Jason", "Lucia" } }) do
+    test("Both in the car, " .. c[2] .. " drives: both rested, one relationship boost", function() G.char = c[1] G.mate = "car" at(22, 0) end, function()
+        step(4) eq(G.prompt, "Sleep in car together") press(1) step(25)
+        assert(awakeH() < 1) assert(otherH() < 1, otherH()) eq(G.bonds, 1) eq(G.bond, 42.5) eq(#G.notices, 1) eq(G.faded, false)
+        assert(logHas(c[2] .. ", car: awake 60.") and logHas(c[3] .. ", car: awake ") and logHas("relationship: 40.00 -> 42.50"))
+        assert(not logHas("STILL TIRED"))
+    end)
+end
+test("Partner not in this car (away, on foot, other car, dead, just left, player): only the driver sleeps", none, function()
+    for _, m in ipairs({ false, "foot", "other", "dead", "left", "self" }) do
+        G.mate = m or nil at(22, 0) local was = G.other step(20) eq(G.prompt, "Sleep in car", tostring(m) .. ":") press(1) step(25)
+        assert(awakeH() < 1) eq(G.other, was, tostring(m) .. ":") eq(G.bonds, 0) assert(string.find(G.notices[#G.notices], "You are no longer tired.$"))
+    end
+end)
+test("Partner gets in and out: prompt follows", none, function()
+    step(4) eq(G.prompt, "Sleep in car") G.mate = "car" step(1) eq(G.prompt, "Sleep in car together") G.mate = "foot" step(1) eq(G.prompt, "Sleep in car")
+end)
+test("Motel with the partner around: as before, no boost", function() motel() G.mate = "foot" at(20, 0) end, function()
+    local was = G.other step(1) eq(G.prompt, "Sleep in motel ($120)") press(1) step(25) assert(awakeH() < 1) eq(G.other, was) eq(G.bonds, 0) end)
+test("Relationship boost: 12 game hours pause, again after that, older save", function() G.mate = "car" at(22, 0) end, function()
+    step(4) press(1) step(20) eq(G.bonds, 1)
+    local first = G.clock step(10) press(1) step(25) local gap = (G.clock - first) / 3600 assert(gap < 12, gap) eq(G.bonds, 1) assert(otherH() < 1) eq(tonumber(string.match(G.notices[2], "Next relationship boost in (%d+) h%.$")), math.ceil(12 - tonumber(string.match(table.concat(logs, "|"), "last boost ([%d.]+) h ago"))))
+    step(10) press(1) step(25) eq(G.bonds, 1, "11 h later:") step(10) press(1) step(25) eq(G.bonds, 2, "16 h later:")
+    G.clock -= 100 * 3600 G.slept = G.clock - 60 * 3600 G.cached = G.slept G.other = G.slept step(20) press(1) step(25) eq(G.bonds, 3)
+end)
+test("Relationship at the maximum: honest notice, no pause", function() G.mate = "car" G.bond = 100 end, function()
+    step(4) press(1) step(20) eq(G.bond, 100) assert(string.find(G.notices[1], "stays the same for now.$")) step(10) press(1) step(25) eq(G.bonds, 2)
+end)
+test("Relationship value not readable: both rested, no event", function() G.mate = "car" G.bond = nil end, function()
+    step(4) press(1) step(25) eq(G.bonds, 0) assert(awakeH() < 1 and otherH() < 1) assert(string.find(G.notices[1], "no longer tired.$")) assert(logHas("no boost"))
+end)
+test("Partner's record: reading or writing fails, the driver is rested anyway", function() G.mate = "car" G.oerr = "s" end, function()
+    local was = G.other step(4) press(1) step(25) assert(awakeH() < 1) eq(G.other, was) eq(G.bonds, 1) assert(string.find(G.notices[1], "You are no longer tired. Jason is not rested. Your", 1, true), G.notices[1])
+    G.oerr = "q" step(10) press(1) step(25) assert(otherH() < 1) assert(logHas("cross-check not possible for Jason"))
+end)
+test("Driver's record can't be written: nobody rested, no boost", function() G.mate = "car" G.serr = "write" end, function()
+    local was = G.other step(4) press(1) step(25) eq(G.other, was) eq(G.bonds, 0) eq(G.faded, false) eq(G.notices[1], "Slept badly: You are still tired.")
+end)
 test("Map list: row with icon", none, function() step(2) eq(G.row.image, "sleep_mod/motel.png") eq(G.style.category, 3) for _, l in ipairs(logs) do assert(not string.find(l, "icon")) end end)
 test("Map list: icon file missing, row stays", function() G.noicon = true end, function()
     step(2) assert(G.row, "no row") eq(G.row.image, nil) eq(G.row.glyph, nil) eq(G.style.category, 3) eq(G.nblip, 9)
